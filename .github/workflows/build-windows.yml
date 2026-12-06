@@ -30,7 +30,7 @@ jobs:
           host: 'windows'
           target: 'desktop'
           arch: 'win64_msvc2022_64'
-          modules: 'qt5compat qtnetworkauth qtsvg qtwebsockets qtremoteobjects'
+          modules: 'qt5compat qtnetworkauth qtwebsockets qtremoteobjects'
           aqtversion: '==3.2.1'
 
       - name: Configure CMake
