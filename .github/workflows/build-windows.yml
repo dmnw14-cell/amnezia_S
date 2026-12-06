@@ -18,12 +18,18 @@ jobs:
           ref: ${{ github.event.inputs.branch_ref || 'feature/custom-fork' }}
           submodules: recursive
 
+      - name: Setup MSVC x64
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - name: Setup Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
       - name: Setup Qt 6
+        id: qt
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
@@ -36,13 +42,9 @@ jobs:
       - name: Configure CMake
         shell: pwsh
         run: |
-          $qtPath = $env:Qt5_Dir
-          if (-not $qtPath) {
-            $qtPath = Get-ChildItem "C:\Qt\6.*" -Directory |
-              ForEach-Object { Get-ChildItem $_.FullName -Filter "msvc*_64" -Directory } |
-              Sort-Object FullName -Descending |
-              Select-Object -ExpandProperty FullName -First 1
-          }
+          $qtPath = "${{ steps.qt.outputs.qtPath }}"
+          if (-not $qtPath) { $qtPath = $env:Qt6_Dir }
+          Write-Host "Using Qt at: $qtPath"
           cmake -B build -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_PREFIX_PATH="$qtPath"
@@ -55,11 +57,9 @@ jobs:
       - name: Deploy Qt runtime to client binary
         shell: pwsh
         run: |
-          $qtBin = Get-ChildItem "C:\Qt\6.*" -Directory |
-            ForEach-Object { Get-ChildItem $_.FullName -Filter "msvc*_64" -Directory } |
-            Sort-Object FullName -Descending |
-            Select-Object -ExpandProperty FullName -First 1 |
-            Join-Path -ChildPath "bin\windeployqt.exe"
+          $qtPath = "${{ steps.qt.outputs.qtPath }}"
+          if (-not $qtPath) { $qtPath = $env:Qt6_Dir }
+          $qtBin = Join-Path $qtPath "bin\windeployqt.exe"
 
           $exePath = "build\client\AmneziaVPN.exe"
           if ((Test-Path $qtBin) -and (Test-Path $exePath)) {
