@@ -18,15 +18,22 @@ jobs:
           ref: ${{ github.event.inputs.branch_ref || 'feature/custom-fork' }}
           submodules: recursive
 
+      - name: Setup Python 3.12 and Conan
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Conan
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install conan
+          conan profile detect --force
+
       - name: Setup MSVC x64
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
-
-      - name: Setup Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
 
       - name: Setup Qt 6
         id: qt
@@ -44,10 +51,21 @@ jobs:
         run: |
           $qtPath = "${{ steps.qt.outputs.qtPath }}"
           if (-not $qtPath) { $qtPath = $env:Qt6_Dir }
+          if (-not $qtPath) {
+            $qtPath = Get-ChildItem -Path @("D:\a", "C:\Qt") -Filter "msvc*_64" -Directory -Recurse -ErrorAction SilentlyContinue |
+              Select-Object -ExpandProperty FullName -First 1
+          }
           Write-Host "Using Qt at: $qtPath"
-          cmake -B build -G Ninja `
-            -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_PREFIX_PATH="$qtPath"
+
+          $cmakeArgs = @(
+            "-B", "build",
+            "-G", "Ninja",
+            "-DCMAKE_BUILD_TYPE=Release"
+          )
+          if ($qtPath) {
+            $cmakeArgs += "-DCMAKE_PREFIX_PATH=$qtPath"
+          }
+          cmake @cmakeArgs
 
       - name: Build AmneziaVPN
         shell: pwsh
@@ -59,10 +77,14 @@ jobs:
         run: |
           $qtPath = "${{ steps.qt.outputs.qtPath }}"
           if (-not $qtPath) { $qtPath = $env:Qt6_Dir }
-          $qtBin = Join-Path $qtPath "bin\windeployqt.exe"
+          if (-not $qtPath) {
+            $qtPath = Get-ChildItem -Path @("D:\a", "C:\Qt") -Filter "msvc*_64" -Directory -Recurse -ErrorAction SilentlyContinue |
+              Select-Object -ExpandProperty FullName -First 1
+          }
+          $qtBin = if ($qtPath) { Join-Path $qtPath "bin\windeployqt.exe" } else { "" }
 
           $exePath = "build\client\AmneziaVPN.exe"
-          if ((Test-Path $qtBin) -and (Test-Path $exePath)) {
+          if ($qtBin -and (Test-Path $qtBin) -and (Test-Path $exePath)) {
             & $qtBin --qmldir client\ui\qml $exePath
           }
 
