@@ -2,85 +2,151 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-import SortFilterProxyModel 0.2
-
 import PageEnum 1.0
+import ContainerProps 1.0
 import Style 1.0
 
 import "./"
 import "../Controls2"
-import "../Config"
+import "../Controls2/TextTypes"
 
 PageType {
     id: root
 
-    SortFilterProxyModel {
-        id: proxyContainersModel
-        sourceModel: ContainersModel
-        filters: [
-            ValueFilter {
-                roleName: "isVpnContainer"
-                value: true
-            },
-            ValueFilter {
-                roleName: "isSupported"
-                value: true
-            },
-            ValueFilter {
-                roleName: "isInstallationAllowed"
-                value: true
-            },
-            ValueFilter {
-                roleName: "isUnsupportedContainer"
-                value: false
-            }
-        ]
-        sorters: RoleSorter {
-            roleName: "installPageOrder"
-            sortOrder: Qt.AscendingOrder
-        }
+    property string selectedAwgVersion: "3.0"
+
+    function startSelectedAwgInstall() {
+        var containerName = (root.selectedAwgVersion === "3.0")
+            ? "amnezia-awg3"
+            : "amnezia-awg"
+
+        var container = ContainerProps.containerFromString(containerName)
+        InstallController.setShouldCreateServer(true)
+        InstallController.install(container)
+        PageController.goToPage(PageEnum.PageSetupWizardInstalling)
     }
 
-    ListViewType {
-        id: listView
-
+    ColumnLayout {
         anchors.fill: parent
+        anchors.topMargin: PageController.safeAreaTopMargin
+        anchors.bottomMargin: 16 + PageController.safeAreaBottomMargin
+        anchors.leftMargin: 16
+        anchors.rightMargin: 16
+        spacing: 14
 
-        header: NavigationBarType {
-            width: listView.width
+        Item {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 48
 
-            title: qsTr("VPN protocol")
-            description: qsTr("Choose the one with the highest priority for you. Later, you can install other protocols and additional services, such as DNS proxy and SFTP.")
+            IconButtonType {
+                x: -12
+                y: 0
+                icon.source: "qrc:/images/controls/arrow-left.svg"
+                Accessible.name: qsTr("Back")
+                onClicked: PageController.goBack()
+            }
         }
 
-        model: proxyContainersModel
+        SectionHeaderType {
+            Layout.fillWidth: true
+            headerText: qsTr("Выберите протокол")
+            descriptionText: qsTr("Выберите версию AmneziaWG для установки на сервер")
+        }
 
-        spacing: 0
-        snapMode: ListView.SnapToItem
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
 
-        delegate: ColumnLayout {
-            width: listView.width
-
-            ListItemType {
+            Rectangle {
                 Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
+                height: 92
+                radius: 12
+                color: root.selectedAwgVersion === "2.0"
+                    ? AmneziaStyle.color.charcoalGrey
+                    : AmneziaStyle.color.translucentWhite
+                border.width: root.selectedAwgVersion === "2.0" ? 2 : 1
+                border.color: root.selectedAwgVersion === "2.0"
+                    ? AmneziaStyle.color.vibrantPurple
+                    : AmneziaStyle.color.borderSoft
 
-                text: name
-                subtitle: description
-                maximumLineCount: 6
-                trailingIconSource: "qrc:/images/controls/chevron-right.svg"
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 4
 
-                onClicked: {
-                    ServersUiController.processedContainerIndex = proxyContainersModel.mapToSource(index)
-                    PageController.goToPage(PageEnum.PageSetupWizardProtocolSettings)
+                    Label {
+                        text: "AmneziaWG 2.0"
+                        color: AmneziaStyle.color.paleGray
+                        font.pixelSize: 15
+                        font.bold: true
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Классическая обфускация")
+                        color: AmneziaStyle.color.mutedGray
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.selectedAwgVersion = "2.0"
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                height: 92
+                radius: 12
+                color: root.selectedAwgVersion === "3.0"
+                    ? AmneziaStyle.color.charcoalGrey
+                    : AmneziaStyle.color.translucentWhite
+                border.width: root.selectedAwgVersion === "3.0" ? 2 : 1
+                border.color: root.selectedAwgVersion === "3.0"
+                    ? AmneziaStyle.color.vibrantPurple
+                    : AmneziaStyle.color.borderSoft
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 4
+
+                    Label {
+                        text: "AmneziaWG 3.0"
+                        color: AmneziaStyle.color.paleGray
+                        font.pixelSize: 15
+                        font.bold: true
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Усиленный DPI-обход")
+                        color: AmneziaStyle.color.mutedGray
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.selectedAwgVersion = "3.0"
                 }
             }
         }
 
-        footer: Item {
-            width: listView.width
-            height: 16 + PageController.safeAreaBottomMargin
+        BasicButtonType {
+            Layout.fillWidth: true
+            Layout.topMargin: 8
+            text: qsTr("Установить AmneziaWG ") + root.selectedAwgVersion
+            onClicked: root.startSelectedAwgInstall()
+        }
+
+        Item {
+            Layout.fillHeight: true
         }
     }
 }
