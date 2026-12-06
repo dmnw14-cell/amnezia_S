@@ -15,29 +15,55 @@ jobs:
       - name: Checkout repository with submodules
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.inputs.branch_ref || 'feature/custom-fork' }}
           submodules: recursive
 
       - name: Setup Qt 6
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.6.3'
+          version: '6.8.3'
           host: 'windows'
           target: 'desktop'
-          arch: 'win64_msvc2019_64'
-          modules: 'qt5compat qtnetworkauth qtsvg qtwebsockets qtstatechina qtremoteobjects'
+          arch: 'win64_msvc2022_64'
+          modules: 'qt5compat qtnetworkauth qtsvg qtwebsockets qtstatecharts qtremoteobjects'
 
       - name: Configure CMake
         shell: pwsh
         run: |
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$env:Qt5_Dir"
+          $qtPath = $env:Qt5_Dir
+          if (-not $qtPath) {
+            $qtPath = Get-ChildItem "C:\Qt\6.*" -Directory |
+              ForEach-Object { Get-ChildItem $_.FullName -Filter "msvc*_64" -Directory } |
+              Sort-Object FullName -Descending |
+              Select-Object -ExpandProperty FullName -First 1
+          }
+          cmake -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_PREFIX_PATH="$qtPath"
 
       - name: Build AmneziaVPN
         shell: pwsh
         run: |
           cmake --build build --config Release --parallel
 
+      - name: Deploy Qt runtime to client binary
+        shell: pwsh
+        run: |
+          $qtBin = Get-ChildItem "C:\Qt\6.*" -Directory |
+            ForEach-Object { Get-ChildItem $_.FullName -Filter "msvc*_64" -Directory } |
+            Sort-Object FullName -Descending |
+            Select-Object -ExpandProperty FullName -First 1 |
+            Join-Path -ChildPath "bin\windeployqt.exe"
+
+          $exePath = "build\client\AmneziaVPN.exe"
+          if ((Test-Path $qtBin) -and (Test-Path $exePath)) {
+            & $qtBin --qmldir client\ui\qml $exePath
+          }
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: AmneziaVPN-Windows-x64
-          path: build/client/
+          path: |
+            build/client/
+            build/*.exe
