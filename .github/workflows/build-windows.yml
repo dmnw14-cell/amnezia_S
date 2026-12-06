@@ -1,0 +1,43 @@
+name: Build Windows Client
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch_ref:
+        description: 'Ветка или тег для сборки'
+        required: false
+        default: 'feature/custom-fork'
+
+jobs:
+  build-windows:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.6.3'
+          host: 'windows'
+          target: 'desktop'
+          arch: 'win64_msvc2019_64'
+          modules: 'qt5compat qtnetworkauth qtsvg qtwebsockets qtstatechina qtremoteobjects'
+
+      - name: Configure CMake
+        shell: pwsh
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$env:Qt5_Dir"
+
+      - name: Build AmneziaVPN
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --parallel
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AmneziaVPN-Windows-x64
+          path: build/client/
