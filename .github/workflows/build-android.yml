@@ -1,7 +1,7 @@
 name: Build Android APK
 
 on:
-  workflow_dispatch: # Позволяет запускать сборку вручную из вкладки Actions
+  workflow_dispatch:
 
 jobs:
   build-android:
@@ -9,7 +9,6 @@ jobs:
     
     env:
       QT_VERSION: '6.8.3'
-      # Явно указываем пути к Android SDK для CMake и скрипта build.sh
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       ANDROID_HOME: /usr/local/lib/android/sdk
 
@@ -35,7 +34,10 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: 'Setup Python 3.12 (для Conan)'
+      - name: 'Setup Android SDK' # Явная настройка SDK для надежности
+        uses: android-actions/setup-android@v3
+
+      - name: 'Setup Python 3.12 (для Conan и aqtinstall)'
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -50,23 +52,14 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
-          # ИСПРАВЛЕНО: используем host: 'linux' для aqtinstall 3.2.0
-          host: 'linux'
+          host: 'all_os'               # Для Qt 6.7+ обязательно 'all_os'
           target: 'android'
           arch: ${{ matrix.qt_arch }}
-          aqtversion: '==3.2.0'
-          python-version: '3.12'
+          # Убрали принудительный aqtversion, чтобы использовалась версия 3.3.* по умолчанию
           modules: 'qtremoteobjects qt5compat qtshadertools'
           dir: ${{ runner.temp }}
           set-env: 'true'
           extra: '--external 7z'
-
-      - name: 'Check aqtinstall and Qt setup'
-        run: |
-          echo "aqtinstall version:"
-          python -m aqt version
-          echo "Qt install directory: ${{ runner.temp }}/Qt/${{ env.QT_VERSION }}/${{ matrix.qt_arch }}"
-          ls -la "${{ runner.temp }}/Qt/${{ env.QT_VERSION }}/${{ matrix.qt_arch }}" || true
 
       - name: 'Build Android APK (${{ matrix.abi }})'
         run: |
@@ -76,6 +69,7 @@ jobs:
           java -version
           echo "Conan version:"
           conan --version
+          echo "Qt path: $QT_ROOT_DIR"
           
           ./deploy/build.sh -t android --abi ${{ matrix.abi }}
 
