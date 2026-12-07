@@ -6,13 +6,16 @@ on:
 jobs:
   build-android:
     runs-on: ubuntu-latest
+    
     env:
-      QT_VERSION: '6.8.3' # Стабильная LTS-версия
+      QT_VERSION: '6.8.3'
+      # Явно указываем пути к Android SDK, чтобы CMake и скрипт build.sh их видели
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
 
     strategy:
       fail-fast: false
       matrix:
-        # Используем include, чтобы правильно сопоставить имена архитектур
         include:
           - abi: arm64-v8a
             qt_arch: android_arm64_v8a
@@ -32,30 +35,47 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: 'Setup Python 3.12 (для Conan)'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 'Install Conan'
+        run: |
+          python -m pip install --upgrade pip
+          pip install "conan>=2.0"
+          conan profile detect --force
+
       - name: 'Install Qt for Android (${{ matrix.abi }})'
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
           host: 'all_os'
           target: 'android'
-          arch: ${{ matrix.qt_arch }} # Подставляем правильное имя для Qt
-          aqtversion: '==3.2.0'       # Фиксируем рабочую версию aqtinstall
-          python-version: '3.12'      # Фиксируем стабильный Python
+          arch: ${{ matrix.qt_arch }}
+          aqtversion: '==3.2.0'
+          python-version: '3.12'
           modules: 'qtremoteobjects qt5compat qtshadertools'
           dir: ${{ runner.temp }}
-          setup-python: 'true'
           set-env: 'true'
           extra: '--external 7z'
 
       - name: 'Build Android APK (${{ matrix.abi }})'
         run: |
           chmod +x deploy/build.sh
-          # Передаем правильное имя архитектуры для скрипта сборки AmneziaVPN
+          
+          # Выводим версии для отладки (если упадет, мы увидим что не так)
+          echo "Java version:"
+          java -version
+          echo "Conan version:"
+          conan --version
+          
+          # Запускаем официальный скрипт сборки
           ./deploy/build.sh -t android --abi ${{ matrix.abi }}
 
       - name: 'Upload APK artifact (${{ matrix.abi }})'
         uses: actions/upload-artifact@v4
         with:
           name: AmneziaVPN-Android-${{ matrix.abi }}
-          path: deploy/build/*.apk # Ищем все APK-файлы в папке сборки
+          path: deploy/build/*.apk
           retention-days: 7
