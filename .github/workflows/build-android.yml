@@ -34,7 +34,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: 'Setup Python 3.12 (для Conan и aqtinstall)'
+      - name: 'Setup Python 3.12'
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -45,8 +45,6 @@ jobs:
           pip install "conan>=2.0"
           conan profile detect --force
 
-      # Устанавливаем только те пакеты Android SDK, которые реально нужны.
-      # Пакет 'tools' больше не запрашивается.
       - name: 'Install Android SDK packages'
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
@@ -59,6 +57,8 @@ jobs:
           host: 'all_os'
           target: 'android'
           arch: ${{ matrix.qt_arch }}
+          # Ключевое исправление: используем патченную версию aqtinstall
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7'
           modules: 'qtremoteobjects qt5compat qtshadertools'
           dir: ${{ runner.temp }}
           set-env: 'true'
@@ -67,13 +67,11 @@ jobs:
       - name: 'Build Android APK (${{ matrix.abi }})'
         run: |
           chmod +x deploy/build.sh
-          
           echo "Java version:"
           java -version
           echo "Conan version:"
           conan --version
           echo "Qt path: $QT_ROOT_DIR"
-          
           ./deploy/build.sh -t android --abi ${{ matrix.abi }}
 
       - name: 'Upload APK artifact (${{ matrix.abi }})'
