@@ -1,65 +1,64 @@
 name: Build Windows Client
 
 on:
-  workflow_dispatch: # Позволяет запускать сборку вручную из вкладки Actions
+  workflow_dispatch:
 
 jobs:
   build-windows:
     runs-on: windows-latest
     env:
-      # Версия Qt. Если будут ошибки, попробуйте заменить на '6.8.3'
-      QT_VERSION: '6.10.2' 
+      QT_VERSION: '6.8.3' # Рекомендую использовать эту же стабильную версию
 
     steps:
-      - name: 'Get sources' # 1. Скачиваем код из вашего форка
+      - name: 'Get sources'
         uses: actions/checkout@v4
         with:
-          submodules: 'recursive' # Обязательно для загрузки подмодулей
+          submodules: 'recursive'
           fetch-depth: 10
 
-      - name: 'Setup Python' # 2. Устанавливаем Python (нужен для Conan)
+      - name: 'Setup Python'
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: 'Install Conan' # 3. Устанавливаем менеджер пакетов Conan
+      - name: 'Install Conan'
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
           pip install "conan>=2.0"
           conan profile detect --force
 
-      - name: 'Install Qt for Windows' # 4. Устанавливаем Qt для MSVC 2022
+      - name: 'Install Qt for Windows'
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
           host: 'windows'
           target: 'desktop'
-          arch: 'win64_msvc2022_64' # Архитектура для Visual Studio 2022
+          arch: 'win64_msvc2022_64'
           aqtversion: '>=3.2.0'
           modules: 'qtremoteobjects qt5compat qtshadertools'
           dir: ${{ runner.temp }}
-          setup-python: 'false' # Python мы уже установили шагом выше
+          setup-python: 'false'
           set-env: 'true'
           extra: '--external 7z'
 
-      - name: 'Setup MSVC x64' # 5. Активируем компилятор Microsoft
+      - name: 'Setup MSVC x64'
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: 'x64'
 
-      - name: 'Build Windows EXE' # 6. Запускаем официальный скрипт сборки
+      - name: 'Build Windows EXE'
         shell: cmd
         run: |
-          # Передаем в скрипт информацию о том, что мы используем Qt 6
           set BUILD_QT6=ON
-          # Запускаем официальный скрипт AmneziaVPN
-          call deploy\build_windows.bat
+          :: ИСПРАВЛЕНО: вызываем официальный build.bat
+          :: Передаем путь к Qt, который установил экшен
+          set QT_ROOT_PATH=${{ runner.temp }}\Qt\${{ env.QT_VERSION }}\msvc2022_64
+          call deploy\build.bat
 
-      - name: 'Upload EXE artifact' # 7. Загружаем готовый файл
+      - name: 'Upload EXE artifact'
         uses: actions/upload-artifact@v4
         with:
           name: AmneziaVPN-Windows
-          # Ищем все exe-файлы в папке сборки (обычно это установщик или портативная версия)
           path: deploy/build/*.exe
           retention-days: 7
