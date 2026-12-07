@@ -1,26 +1,33 @@
 name: Build Android APK
 
 on:
-  workflow_dispatch: # Ручной запуск
+  workflow_dispatch: # Позволяет запускать сборку вручную из вкладки Actions
 
 jobs:
   build-android:
     runs-on: ubuntu-latest
     env:
-      QT_VERSION: '6.10.1'
+      # Если 6.10.2 выдаст ошибку, попробуйте заменить на '6.8.3' или '6.12.0'
+      QT_VERSION: '6.10.2' 
 
     steps:
-      - name: 'Get sources' # 1. Скачиваем код
+      - name: 'Get sources' # 1. Скачиваем код из вашего форка
         uses: actions/checkout@v4
         with:
-          submodules: 'recursive'
+          submodules: 'recursive' # Обязательно для загрузки подмодулей
           fetch-depth: 10
 
-      - name: 'Install Qt for Android (arm64-v8a)' # 2. Устанавливаем Qt для Android
+      - name: 'Setup Java 17' # 2. Устанавливаем Java (нужна для сборки Android)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: 'Install Qt for Android (arm64-v8a)' # 3. Устанавливаем Qt
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
-          host: 'linux'
+          host: 'all_os' # Обязательно для Android начиная с новых версий Qt
           target: 'android'
           arch: 'android_arm64_v8a' # Архитектура для современных телефонов
           modules: 'qtremoteobjects qt5compat qtshadertools'
@@ -29,12 +36,12 @@ jobs:
           set-env: 'true'
           extra: '--external 7z'
 
-      - name: 'Build Android APK' # 3. Запускаем официальный скрипт
+      - name: 'Build Android APK' # 4. Запускаем официальный скрипт сборки
         run: |
           chmod +x deploy/build_android.sh
-          ./deploy/build_android.sh -a arm64-v8a # Собираем APK для одной архитектуры
+          ./deploy/build_android.sh -a arm64-v8a
 
-      - name: 'Upload APK artifact' # 4. Загружаем готовый .apk
+      - name: 'Upload APK artifact' # 5. Загружаем готовый .apk
         uses: actions/upload-artifact@v4
         with:
           name: AmneziaVPN-Android-APK
