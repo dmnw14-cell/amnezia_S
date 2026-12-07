@@ -1,97 +1,49 @@
 name: Build Windows Client
 
 on:
-  workflow_dispatch:
-    inputs:
-      branch_ref:
-        description: 'Ветка или тег для сборки'
-        required: false
-        default: 'feature/custom-fork'
+  workflow_dispatch: # Позволяет запускать сборку вручную из вкладки Actions
 
 jobs:
   build-windows:
-    runs-on: windows-2022
+    runs-on: windows-latest
+    env:
+      QT_VERSION: '6.10.1' # Рекомендуемая версия Qt для AmneziaVPN
+
     steps:
-      - name: Checkout repository with submodules
+      - name: 'Get sources' # 1. Скачиваем код из вашего форка
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.branch_ref || 'feature/custom-fork' }}
-          submodules: recursive
+          submodules: 'recursive' # Обязательно для загрузки подмодулей
+          fetch-depth: 10
 
-      - name: Setup Python 3.12 and Conan
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install Conan
-        shell: pwsh
-        run: |
-          python -m pip install --upgrade pip
-          pip install conan
-          conan profile detect --force
-
-      - name: Setup MSVC x64
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-
-      - name: Setup Qt 6
-        id: qt
+      - name: 'Install Qt' # 2. Устанавливаем Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: ${{ env.QT_VERSION }}
           host: 'windows'
           target: 'desktop'
-          arch: 'win64_msvc2022_64'
-          modules: 'qt5compat qtnetworkauth qtwebsockets qtremoteobjects'
-          aqtversion: '==3.2.1'
+          arch: 'win64_msvc2022_64' # Архитектура для MSVC 2022
+          modules: 'qtremoteobjects qt5compat qtshadertools'
+          dir: ${{ runner.temp }}
+          setup-python: 'true'
+          set-env: 'true'
+          extra: '--external 7z'
 
-      - name: Configure CMake
-        shell: pwsh
+      - name: 'Setup MSVC' # 3. Активируем компилятор Visual Studio
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: 'x64'
+
+      - name: 'Build project' # 4. Запускаем официальный скрипт сборки
+        shell: cmd
         run: |
-          $qtPath = "${{ steps.qt.outputs.qtPath }}"
-          if (-not $qtPath) { $qtPath = $env:Qt6_Dir }
-          if (-not $qtPath) {
-            $qtPath = Get-ChildItem -Path @("D:\a", "C:\Qt") -Filter "msvc*_64" -Directory -Recurse -ErrorAction SilentlyContinue |
-              Select-Object -ExpandProperty FullName -First 1
-          }
-          Write-Host "Using Qt at: $qtPath"
+          set BUILD_ARCH=64
+          set QT_BIN_DIR="${{ runner.temp }}\Qt\${{ env.QT_VERSION }}\msvc2022_64\bin"
+          call deploy\build_windows.bat
 
-          $cmakeArgs = @(
-            "-B", "build",
-            "-G", "Ninja",
-            "-DCMAKE_BUILD_TYPE=Release"
-          )
-          if ($qtPath) {
-            $cmakeArgs += "-DCMAKE_PREFIX_PATH=$qtPath"
-          }
-          cmake @cmakeArgs
-
-      - name: Build AmneziaVPN
-        shell: pwsh
-        run: |
-          cmake --build build --config Release --parallel
-
-      - name: Deploy Qt runtime to client binary
-        shell: pwsh
-        run: |
-          $qtPath = "${{ steps.qt.outputs.qtPath }}"
-          if (-not $qtPath) { $qtPath = $env:Qt6_Dir }
-          if (-not $qtPath) {
-            $qtPath = Get-ChildItem -Path @("D:\a", "C:\Qt") -Filter "msvc*_64" -Directory -Recurse -ErrorAction SilentlyContinue |
-              Select-Object -ExpandProperty FullName -First 1
-          }
-          $qtBin = if ($qtPath) { Join-Path $qtPath "bin\windeployqt.exe" } else { "" }
-
-          $exePath = "build\client\AmneziaVPN.exe"
-          if ($qtBin -and (Test-Path $qtBin) -and (Test-Path $exePath)) {
-            & $qtBin --qmldir client\ui\qml $exePath
-          }
-
-      - name: Upload artifact
+      - name: 'Upload installer artifact' # 5. Загружаем готовый .exe
         uses: actions/upload-artifact@v4
         with:
-          name: AmneziaVPN-Windows-x64
-          path: |
-            build/client/
-            build/*.exe
+          name: AmneziaVPN-Windows
+          path: AmneziaVPN_x64.exe # Официальный скрипт создаёт файл с таким именем
+          retention-days: 7
