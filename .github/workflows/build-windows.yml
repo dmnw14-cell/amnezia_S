@@ -7,7 +7,8 @@ jobs:
   build-windows:
     runs-on: windows-latest
     env:
-      QT_VERSION: '6.10.1' # Рекомендуемая версия Qt для AmneziaVPN
+      # Версия Qt. Если будут ошибки, попробуйте заменить на '6.8.3'
+      QT_VERSION: '6.10.2' 
 
     steps:
       - name: 'Get sources' # 1. Скачиваем код из вашего форка
@@ -16,34 +17,49 @@ jobs:
           submodules: 'recursive' # Обязательно для загрузки подмодулей
           fetch-depth: 10
 
-      - name: 'Install Qt' # 2. Устанавливаем Qt
+      - name: 'Setup Python' # 2. Устанавливаем Python (нужен для Conan)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 'Install Conan' # 3. Устанавливаем менеджер пакетов Conan
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install "conan>=2.0"
+          conan profile detect --force
+
+      - name: 'Install Qt for Windows' # 4. Устанавливаем Qt для MSVC 2022
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
           host: 'windows'
           target: 'desktop'
-          arch: 'win64_msvc2022_64' # Архитектура для MSVC 2022
+          arch: 'win64_msvc2022_64' # Архитектура для Visual Studio 2022
+          aqtversion: '>=3.2.0'
           modules: 'qtremoteobjects qt5compat qtshadertools'
           dir: ${{ runner.temp }}
-          setup-python: 'true'
+          setup-python: 'false' # Python мы уже установили шагом выше
           set-env: 'true'
           extra: '--external 7z'
 
-      - name: 'Setup MSVC' # 3. Активируем компилятор Visual Studio
+      - name: 'Setup MSVC x64' # 5. Активируем компилятор Microsoft
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: 'x64'
 
-      - name: 'Build project' # 4. Запускаем официальный скрипт сборки
+      - name: 'Build Windows EXE' # 6. Запускаем официальный скрипт сборки
         shell: cmd
         run: |
-          set BUILD_ARCH=64
-          set QT_BIN_DIR="${{ runner.temp }}\Qt\${{ env.QT_VERSION }}\msvc2022_64\bin"
+          # Передаем в скрипт информацию о том, что мы используем Qt 6
+          set BUILD_QT6=ON
+          # Запускаем официальный скрипт AmneziaVPN
           call deploy\build_windows.bat
 
-      - name: 'Upload installer artifact' # 5. Загружаем готовый .exe
+      - name: 'Upload EXE artifact' # 7. Загружаем готовый файл
         uses: actions/upload-artifact@v4
         with:
           name: AmneziaVPN-Windows
-          path: AmneziaVPN_x64.exe # Официальный скрипт создаёт файл с таким именем
+          # Ищем все exe-файлы в папке сборки (обычно это установщик или портативная версия)
+          path: deploy/build/*.exe
           retention-days: 7
