@@ -24,30 +24,52 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build \
+            cmake \
+            pkg-config \
+            libgl1-mesa-dev \
+            libxkbcommon-x11-0 \
+            golang-go
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android NDK and Build-Tools
+      - name: Accept Android SDK licenses & install NDK/Build-Tools
         run: |
-          sdkmanager --install \
+          yes | "${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --install \
             "platform-tools" \
             "platforms;android-${{ env.ANDROID_API_LEVEL }}" \
             "build-tools;${{ env.ANDROID_BUILD_TOOLS }}" \
             "ndk;${{ env.ANDROID_NDK_VERSION }}"
 
-      - name: Install Qt for Android
+      - name: Install Host Qt (Linux) for CMake/androiddeployqt
+        id: install-qt-host
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: 'linux'
+          target: 'desktop'
+          arch: 'linux_gcc_64'
+          dir: '${{ github.workspace }}/Qt'
+          modules: 'qt5compat qtdeclarative qtremoteobjects qtshadertools qtwebsockets'
+
+      - name: Install Target Qt (Android arm64-v8a)
+        id: install-qt-android
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
           host: 'all_os'
           target: 'android'
           arch: 'android_arm64_v8a'
+          dir: '${{ github.workspace }}/Qt'
           modules: 'qt5compat qtdeclarative qtremoteobjects qtshadertools qtwebsockets qtwebview'
 
       - name: Configure CMake
@@ -62,9 +84,9 @@ jobs:
             -DANDROID_PLATFORM=android-24 \
             -DANDROID_SDK_ROOT="${ANDROID_SDK_ROOT}" \
             -DANDROID_NDK="${ANDROID_NDK_ROOT}" \
-            -DCMAKE_PREFIX_PATH="${Qt6_DIR}" \
-            -DQT_HOST_PATH="${Qt6_DIR}/../gcc_64" \
-            -DANDROID_PACKAGE_SOURCE_DIR="${GITHUB_WORKSPACE}/client/android"
+            -DCMAKE_PREFIX_PATH="${{ steps.install-qt-android.outputs.qtPath }}" \
+            -DQT_HOST_PATH="${{ steps.install-qt-host.outputs.qtPath }}" \
+            -DANDROID_PACKAGE_SOURCE_DIR="${{ github.workspace }}/client/android"
 
       - name: Build APK
         run: |
