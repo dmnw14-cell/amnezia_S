@@ -2,84 +2,76 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+env:
+  QT_VERSION: '6.8.3'
+  ANDROID_NDK_VERSION: '26.1.10909125'
+  ANDROID_API_LEVEL: '34'
+  ANDROID_BUILD_TOOLS: '34.0.0'
 
 jobs:
   build-android:
-    runs-on: ubuntu-latest
-    
-    env:
-      QT_VERSION: '6.8.3'
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      ANDROID_HOME: /usr/local/lib/android/sdk
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - abi: arm64-v8a
-            qt_arch: android_arm64_v8a
-          - abi: armeabi-v7a
-            qt_arch: android_armv7
+    name: Build Android APK (arm64-v8a)
+    runs-on: ubuntu-22.04
 
     steps:
-      - name: 'Get sources'
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          submodules: 'recursive'
-          fetch-depth: 10
+          submodules: recursive
 
-      - name: 'Setup Java 17'
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: 'Setup Python 3.12'
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: 'Install Conan'
+      - name: Install Android NDK and Build-Tools
         run: |
-          python -m pip install --upgrade pip
-          pip install "conan>=2.0"
-          conan profile detect --force
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-${{ env.ANDROID_API_LEVEL }}" \
+            "build-tools;${{ env.ANDROID_BUILD_TOOLS }}" \
+            "ndk;${{ env.ANDROID_NDK_VERSION }}"
 
-      - name: 'Install Android SDK packages'
-        run: |
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "build-tools;34.0.0" "platforms;android-34" > /dev/null
-
-      - name: 'Clean Qt installation directory'
-        run: rm -rf "${{ runner.temp }}/Qt"
-
-      - name: 'Install Qt for Android (${{ matrix.abi }})'
+      - name: Install Qt for Android
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
-          host: 'linux'                  # Ключевое исправление: 'linux' вместо 'all_os'
+          host: 'all_os'
           target: 'android'
-          arch: ${{ matrix.qt_arch }}
-          aqtversion: '>=3.2.0'          # Явно указываем совместимую версию aqtinstall
-          cache: false
-          modules: 'qtremoteobjects qt5compat qtshadertools'
-          dir: ${{ runner.temp }}
-          set-env: 'true'
-          extra: '--external 7z'
+          arch: 'android_arm64_v8a'
+          modules: 'qt5compat qtdeclarative qtremoteobjects qtshadertools qtwebsockets qtwebview'
 
-      - name: 'Build Android APK (${{ matrix.abi }})'
+      - name: Configure CMake
+        env:
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}/ndk/${{ env.ANDROID_NDK_VERSION }}
         run: |
-          chmod +x deploy/build.sh
-          echo "Java version:"
-          java -version
-          echo "Conan version:"
-          conan --version
-          echo "Qt path: $QT_ROOT_DIR"
-          ./deploy/build.sh -t android --abi ${{ matrix.abi }}
+          cmake -B build-android -S . \
+            -GNinja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_ROOT}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24 \
+            -DANDROID_SDK_ROOT="${ANDROID_SDK_ROOT}" \
+            -DANDROID_NDK="${ANDROID_NDK_ROOT}" \
+            -DCMAKE_PREFIX_PATH="${Qt6_DIR}" \
+            -DQT_HOST_PATH="${Qt6_DIR}/../gcc_64" \
+            -DANDROID_PACKAGE_SOURCE_DIR="${GITHUB_WORKSPACE}/client/android"
 
-      - name: 'Upload APK artifact (${{ matrix.abi }})'
+      - name: Build APK
+        run: |
+          cmake --build build-android --parallel
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AmneziaVPN-Android-${{ matrix.abi }}
-          path: deploy/build/*.apk
-          retention-days: 7
+          name: amnezia-android-arm64-v8a
+          path: build-android/**/*.apk
