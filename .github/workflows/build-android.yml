@@ -7,51 +7,50 @@ jobs:
   build-android:
     runs-on: ubuntu-latest
     env:
-      QT_VERSION: '6.10.2' # Если возникнут ошибки, замените на '6.8.3'
-    
-    # МАТРИЦА: здесь мы перечисляем архитектуры, под которые хотим собрать APK
+      # Используем стабильную LTS-версию, которая точно есть в репозитории Qt
+      QT_VERSION: '6.8.3' 
+
+    # МАТРИЦА: собираем сразу под две архитектуры
     strategy:
-      fail-fast: false # Если одна сборка упадет, вторая продолжит работу
+      fail-fast: false 
       matrix:
-        abi: [arm64-v8a, armeabi-v7a] # Две версии: 64-бит и 32-бит
+        abi: [arm64-v8a, armeabi-v7a] 
 
     steps:
-      - name: 'Get sources' # 1. Скачиваем код из вашего форка
+      - name: 'Get sources' 
         uses: actions/checkout@v4
         with:
-          submodules: 'recursive' # Обязательно для загрузки подмодулей
+          submodules: 'recursive' 
           fetch-depth: 10
 
-      - name: 'Setup Java 17' # 2. Устанавливаем Java (нужна для сборки Android)
+      - name: 'Setup Java 17' 
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: 'Install Qt for Android (${{ matrix.abi }})' # 3. Устанавливаем Qt под каждую архитектуру
+      - name: 'Install Qt for Android (${{ matrix.abi }})' 
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
-          host: 'all_os' # Обязательно для Android начиная с Qt 6.7+
+          host: 'linux' # Для сборки на Ubuntu используем linux
           target: 'android'
-          arch: 'android_${{ matrix.abi }}' # Подставляется значение из матрицы (arm64_v8a или armv7)
-          aqtversion: '>=3.2.0' # Требуется для Qt 6.10+ и Android
+          arch: 'android_${{ matrix.abi }}' 
+          aqtversion: '>=3.2.0' 
           modules: 'qtremoteobjects qt5compat qtshadertools'
           dir: ${{ runner.temp }}
           setup-python: 'true'
           set-env: 'true'
           extra: '--external 7z'
 
-      - name: 'Build Android APK (${{ matrix.abi }})' # 4. Запускаем официальный скрипт сборки
+      - name: 'Build Android APK (${{ matrix.abi }})' 
         run: |
           chmod +x deploy/build_android.sh
-          # Передаем выбранную архитектуру в скрипт AmneziaVPN
           ./deploy/build_android.sh -a ${{ matrix.abi }}
 
-      - name: 'Upload APK artifact (${{ matrix.abi }})' # 5. Загружаем готовые .apk
+      - name: 'Upload APK artifact (${{ matrix.abi }})' 
         uses: actions/upload-artifact@v4
         with:
-          name: AmneziaVPN-Android-${{ matrix.abi }} # Имя артефакта будет разным для каждой версии
-          # Путь к файлу, который создаёт официальный скрипт
+          name: AmneziaVPN-Android-${{ matrix.abi }} 
           path: deploy/build/AmneziaVPN-${{ matrix.abi }}-release.apk
           retention-days: 7
