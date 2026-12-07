@@ -34,9 +34,6 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: 'Setup Android SDK' # Явная настройка SDK для надежности
-        uses: android-actions/setup-android@v3
-
       - name: 'Setup Python 3.12 (для Conan и aqtinstall)'
         uses: actions/setup-python@v5
         with:
@@ -48,14 +45,20 @@ jobs:
           pip install "conan>=2.0"
           conan profile detect --force
 
+      # Устанавливаем только те пакеты Android SDK, которые реально нужны.
+      # Пакет 'tools' больше не запрашивается.
+      - name: 'Install Android SDK packages'
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "build-tools;34.0.0" "platforms;android-34" > /dev/null
+
       - name: 'Install Qt for Android (${{ matrix.abi }})'
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
-          host: 'all_os'               # Для Qt 6.7+ обязательно 'all_os'
+          host: 'all_os'
           target: 'android'
           arch: ${{ matrix.qt_arch }}
-          # Убрали принудительный aqtversion, чтобы использовалась версия 3.3.* по умолчанию
           modules: 'qtremoteobjects qt5compat qtshadertools'
           dir: ${{ runner.temp }}
           set-env: 'true'
