@@ -1,0 +1,43 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch: # Ручной запуск
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    env:
+      QT_VERSION: '6.10.1'
+
+    steps:
+      - name: 'Get sources' # 1. Скачиваем код
+        uses: actions/checkout@v4
+        with:
+          submodules: 'recursive'
+          fetch-depth: 10
+
+      - name: 'Install Qt for Android (arm64-v8a)' # 2. Устанавливаем Qt для Android
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: 'linux'
+          target: 'android'
+          arch: 'android_arm64_v8a' # Архитектура для современных телефонов
+          modules: 'qtremoteobjects qt5compat qtshadertools'
+          dir: ${{ runner.temp }}
+          setup-python: 'true'
+          set-env: 'true'
+          extra: '--external 7z'
+
+      - name: 'Build Android APK' # 3. Запускаем официальный скрипт
+        run: |
+          chmod +x deploy/build_android.sh
+          ./deploy/build_android.sh -a arm64-v8a # Собираем APK для одной архитектуры
+
+      - name: 'Upload APK artifact' # 4. Загружаем готовый .apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: AmneziaVPN-Android-APK
+          # Путь к файлу, который создаёт официальный скрипт
+          path: deploy/build/AmneziaVPN-arm64-v8a-release.apk
+          retention-days: 7
