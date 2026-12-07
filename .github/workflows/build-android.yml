@@ -1,19 +1,23 @@
 name: Build Android APK
 
 on:
-  workflow_dispatch:
+  workflow_dispatch: # Позволяет запускать сборку вручную из вкладки Actions
 
 jobs:
   build-android:
     runs-on: ubuntu-latest
     env:
-      QT_VERSION: '6.8.3' # Стабильная LTS-версия, которая точно есть в репозиториях
+      QT_VERSION: '6.8.3' # Стабильная LTS-версия
 
     strategy:
       fail-fast: false
       matrix:
-        # ИСПРАВЛЕНО: используем правильные имена архитектур для aqtinstall
-        abi: [arm64-v8a, armv7]
+        # Используем include, чтобы правильно сопоставить имена архитектур
+        include:
+          - abi: arm64-v8a
+            qt_arch: android_arm64_v8a
+          - abi: armeabi-v7a
+            qt_arch: android_armv7
 
     steps:
       - name: 'Get sources'
@@ -32,12 +36,11 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
-          # ИСПРАВЛЕНО: для Android и Qt >= 6.7 обязателен host: 'all_os'
           host: 'all_os'
           target: 'android'
-          # ИСПРАВЛЕНО: подставляем правильные имена архитектур из матрицы
-          arch: 'android_${{ matrix.abi }}'
-          aqtversion: '>=3.2.0'
+          arch: ${{ matrix.qt_arch }} # Подставляем правильное имя для Qt
+          aqtversion: '==3.2.0'       # Фиксируем рабочую версию aqtinstall
+          python-version: '3.12'      # Фиксируем стабильный Python
           modules: 'qtremoteobjects qt5compat qtshadertools'
           dir: ${{ runner.temp }}
           setup-python: 'true'
@@ -47,13 +50,12 @@ jobs:
       - name: 'Build Android APK (${{ matrix.abi }})'
         run: |
           chmod +x deploy/build.sh
-          # Передаем архитектуру в официальный скрипт сборки
+          # Передаем правильное имя архитектуры для скрипта сборки AmneziaVPN
           ./deploy/build.sh -t android --abi ${{ matrix.abi }}
 
       - name: 'Upload APK artifact (${{ matrix.abi }})'
         uses: actions/upload-artifact@v4
         with:
           name: AmneziaVPN-Android-${{ matrix.abi }}
-          # ИСПРАВЛЕНО: используем более общий путь, чтобы не зависеть от точного имени файла
-          path: deploy/build/*.apk
+          path: deploy/build/*.apk # Ищем все APK-файлы в папке сборки
           retention-days: 7
