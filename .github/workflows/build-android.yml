@@ -13,6 +13,9 @@ env:
   ANDROID_NDK_VERSION: '26.1.10909125'
   ANDROID_API_LEVEL: '34'
   ANDROID_BUILD_TOOLS: '34.0.0'
+  ANDROID_KEYSTORE_PASS: 'amnezia_temp_pass'
+  ANDROID_KEY_ALIAS: 'amnezia_temp_key'
+  ANDROID_KEY_PASS: 'amnezia_temp_pass'
 
 jobs:
   build-android:
@@ -49,6 +52,28 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Generate temporary release keystore
+        id: keystore
+        run: |
+          KS_PATH="${{ github.workspace }}/release-temp.jks"
+          keytool -genkeypair -v \
+            -keystore "${KS_PATH}" \
+            -alias "${ANDROID_KEY_ALIAS}" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass "${ANDROID_KEYSTORE_PASS}" \
+            -keypass "${ANDROID_KEY_PASS}" \
+            -dname "CN=Amnezia Dev, OU=Dev, O=Amnezia, L=City, S=State, C=US"
+          echo "KS_PATH=${KS_PATH}" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PATH=${KS_PATH}" >> "$GITHUB_ENV"
+          echo "KEYSTORE_FILE=${KS_PATH}" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PATH=${KS_PATH}" >> "$GITHUB_ENV"
+          echo "STORE_FILE=${KS_PATH}" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=${ANDROID_KEYSTORE_PASS}" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=${ANDROID_KEY_ALIAS}" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=${ANDROID_KEY_PASS}" >> "$GITHUB_ENV"
+
       - name: Accept Android SDK licenses & install NDK/Build-Tools
         run: |
           yes | "${ANDROID_SDK_PATH}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
@@ -56,7 +81,7 @@ jobs:
             "platform-tools" \
             "platforms;android-${ANDROID_API_LEVEL}" \
             "build-tools;${ANDROID_BUILD_TOOLS}" \
-            "ndk;${ANDROID_NDK_VERSION}"
+            "ndk;${{ env.ANDROID_NDK_VERSION }}"
 
       - name: Install Host Qt (Linux) for CMake/androiddeployqt
         id: install-qt-host
@@ -87,10 +112,6 @@ jobs:
           QT_ANDROID_PREFIX="$(find "${{ github.workspace }}/Qt" -maxdepth 3 -type d -name 'android_*' | head -n 1)"
           QT_HOST_PREFIX="$(find "${{ github.workspace }}/Qt" -maxdepth 3 -type d -name 'gcc_64' | head -n 1)"
           QT6_CMAKE_DIR="$(find "${QT_ANDROID_PREFIX}" -name 'Qt6Config.cmake' -printf '%h\n' | head -n 1)"
-
-          echo "QT_ANDROID_PREFIX=${QT_ANDROID_PREFIX}"
-          echo "QT_HOST_PREFIX=${QT_HOST_PREFIX}"
-          echo "QT6_CMAKE_DIR=${QT6_CMAKE_DIR}"
 
           cmake -B build-android -S . \
             -GNinja \
