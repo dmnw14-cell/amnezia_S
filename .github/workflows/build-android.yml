@@ -50,6 +50,10 @@ jobs:
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "build-tools;34.0.0" "platforms;android-34" > /dev/null
 
+      # 🔥 Исправление errno=17: очищаем директорию перед установкой
+      - name: 'Clean Qt installation directory'
+        run: rm -rf "${{ runner.temp }}/Qt"
+
       - name: 'Install Qt for Android (${{ matrix.abi }})'
         uses: jurplel/install-qt-action@v4
         with:
@@ -57,8 +61,8 @@ jobs:
           host: 'all_os'
           target: 'android'
           arch: ${{ matrix.qt_arch }}
-          # Ключевое исправление: используем патченную версию aqtinstall
-          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7'
+          # Отключаем кэш, чтобы action не подсовывал старые папки
+          cache: false
           modules: 'qtremoteobjects qt5compat qtshadertools'
           dir: ${{ runner.temp }}
           set-env: 'true'
