@@ -9,7 +9,7 @@ jobs:
     
     env:
       QT_VERSION: '6.8.3'
-      # Явно указываем пути к Android SDK, чтобы CMake и скрипт build.sh их видели
+      # Явно указываем пути к Android SDK для CMake и скрипта build.sh
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       ANDROID_HOME: /usr/local/lib/android/sdk
 
@@ -50,7 +50,8 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
-          host: 'all_os'
+          # ИСПРАВЛЕНО: используем host: 'linux' для aqtinstall 3.2.0
+          host: 'linux'
           target: 'android'
           arch: ${{ matrix.qt_arch }}
           aqtversion: '==3.2.0'
@@ -60,17 +61,22 @@ jobs:
           set-env: 'true'
           extra: '--external 7z'
 
+      - name: 'Check aqtinstall and Qt setup'
+        run: |
+          echo "aqtinstall version:"
+          python -m aqt version
+          echo "Qt install directory: ${{ runner.temp }}/Qt/${{ env.QT_VERSION }}/${{ matrix.qt_arch }}"
+          ls -la "${{ runner.temp }}/Qt/${{ env.QT_VERSION }}/${{ matrix.qt_arch }}" || true
+
       - name: 'Build Android APK (${{ matrix.abi }})'
         run: |
           chmod +x deploy/build.sh
           
-          # Выводим версии для отладки (если упадет, мы увидим что не так)
           echo "Java version:"
           java -version
           echo "Conan version:"
           conan --version
           
-          # Запускаем официальный скрипт сборки
           ./deploy/build.sh -t android --abi ${{ matrix.abi }}
 
       - name: 'Upload APK artifact (${{ matrix.abi }})'
