@@ -20,6 +20,7 @@ PageType {
 
     property var apiAvailableProtocols: []
     property string apiCurrentProtocol: ""
+    property string searchQuery: ""
 
     readonly property bool isApiProtocolSelectionVisible: ServersUiController.isDefaultServerFromApi && root.apiAvailableProtocols.length > 0
     readonly property bool isOutdatedAwgWarningVisible: ServersUiController.defaultServerHasOutdatedAwgContainer
@@ -347,6 +348,19 @@ PageType {
                     text: qsTr("Servers")
                     color: AmneziaStyle.color.textTertiary
                 }
+
+                TextFieldWithHeader {
+                    id: serverSearchField
+
+                    Layout.fillWidth: true
+                    Layout.topMargin: 10
+                    Layout.leftMargin: 16
+                    Layout.rightMargin: 16
+
+                    placeholderText: qsTr("Search by name or IP...")
+                    text: root.searchQuery
+                    onTextChanged: root.searchQuery = text
+                }
             }
 
             ServersListView {
@@ -357,6 +371,8 @@ PageType {
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
                 anchors.topMargin: 12
+
+                searchQuery: root.searchQuery
 
                 onServerSettingsOpened: drawer.close()
             }
